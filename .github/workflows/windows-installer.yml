@@ -38,17 +38,27 @@ jobs:
           $env:APP_VERSION = $expected
           $inno = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           & $inno installer.iss
-      - name: Check silent installation
+      - name: Check upgrade keeps personal data
         shell: pwsh
         run: |
+          $previous = python -c "from pathlib import Path; from updater import latest_release, download_installer; print(download_installer(latest_release(), Path('previous')).resolve())"
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $previous)) { throw 'Could not download the published installer' }
+          $oldInstall = Start-Process -FilePath $previous -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($oldInstall.ExitCode -ne 0) { throw "Previous installer failed: $($oldInstall.ExitCode)" }
           $profile = "$env:APPDATA\AccesoFacil"
           New-Item -ItemType Directory -Force -Path $profile | Out-Null
-          Set-Content -Path "$profile\sentinel.txt" -Value 'personal data survives updates'
+          $services = "$profile\services.json"
+          Set-Content -Path $services -Encoding utf8 -Value '{"services":[{"id":"personal-ci","name":"Personal service","url":"https://example.org/login","aliases":["my service"]}]}'
+          $beforeHash = (Get-FileHash $services -Algorithm SHA256).Hash
+          python -c "from credentials import CredentialStore; CredentialStore().save('personal-ci', 'sample-user', 'sample-password')"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not save sample credential' }
           $setup = Get-ChildItem installer\AccesoFacil-Setup-*.exe | Select-Object -First 1
           $process = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
           if (-not (Test-Path "$env:LOCALAPPDATA\Programs\AccesoFacil\AccesoFacil.exe")) { throw 'App was not installed' }
-          if ((Get-Content "$profile\sentinel.txt") -ne 'personal data survives updates') { throw 'Personal data changed during install' }
+          if ((Get-FileHash $services -Algorithm SHA256).Hash -ne $beforeHash) { throw 'Personal services changed during upgrade' }
+          python -c "from credentials import CredentialStore; assert CredentialStore().get('personal-ci') == ('sample-user', 'sample-password'); CredentialStore().delete('personal-ci')"
+          if ($LASTEXITCODE -ne 0) { throw 'Personal credential changed during upgrade' }
       - name: Launch installed app
         shell: pwsh
         run: |
