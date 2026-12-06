@@ -33,7 +33,9 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
-          $env:APP_VERSION = if ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME.Substring(1) } else { '0.1.0' }
+          $expected = python -c "from version import APP_VERSION; print(APP_VERSION)"
+          if ($env:GITHUB_REF_NAME -like 'v*' -and $env:GITHUB_REF_NAME.Substring(1) -ne $expected) { throw 'Tag and app version differ' }
+          $env:APP_VERSION = $expected
           $inno = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           & $inno installer.iss
       - name: Check silent installation

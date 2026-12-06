@@ -20,7 +20,7 @@ Examples to type in the chat:
 
 When the person asks to open a website, the app opens it in the default browser and shows its saved login details if there are any. The person can also ask to see the details again later. The details appear in a separate window that closes after 20 seconds or when **Ocultar ahora** is pressed. The app does **not** automatically enter them into the website, and does not send them to OpenAI.
 
-For a future update, press **Buscar actualización** in the app, download the new installer from GitHub, close the app, and run the new installer. Existing services and credentials remain in the current Windows user account.
+For a future update, press **Buscar actualización** in the app. It checks GitHub for the latest release, offers to download the installer, verifies its SHA-256 digest, and opens it. The app then closes so the installer can replace it. Existing services and credentials remain in the current Windows user account.
 
 ## Privacy and data
 

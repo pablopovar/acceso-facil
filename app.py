@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import queue
 import sys
 import threading
@@ -16,9 +17,9 @@ from core import (Service, find_credentials_service, find_service, initialize_se
                   is_secret_request, make_service, save_services,
                   user_services_path)
 from credentials import CredentialStore
+from updater import Release, download_installer, latest_release, version_tuple
+from version import APP_VERSION
 
-
-RELEASES_URL = "https://github.com/pablopovar/acceso-facil/releases/latest"
 
 
 def resource_path(name: str) -> Path:
@@ -35,8 +36,9 @@ class AccessApp:
         self.vault = CredentialStore()
         self.history: list[dict[str, str]] = []
         self.results: queue.Queue[tuple[str, str, str]] = queue.Queue()
+        self.update_results: queue.Queue[tuple[str, object]] = queue.Queue()
         self.busy = False
-        root.title("Acceso Fácil")
+        root.title(f"Acceso Fácil {APP_VERSION}")
         root.geometry("760x620")
         root.minsize(570, 480)
         root.configure(bg="#f7f8fa")
@@ -74,7 +76,7 @@ class AccessApp:
         Button(tools, text="Configuración", font=("Segoe UI", 11),
                command=self.configure_app).pack(side=LEFT, padx=(0, 8))
         Button(tools, text="Buscar actualización", font=("Segoe UI", 11),
-               command=lambda: webbrowser.open(RELEASES_URL)).pack(side=LEFT)
+               command=self.check_for_update).pack(side=LEFT)
         self.input.focus_set()
         root.after(150, self.poll_results)
 
@@ -258,7 +260,55 @@ class AccessApp:
                     self.history = self.history[-8:]
         except queue.Empty:
             pass
+        try:
+            while True:
+                action, result = self.update_results.get_nowait()
+                if isinstance(result, Exception):
+                    self.say("Acceso Fácil", "No pude comprobar o descargar la actualización. Probá más tarde.")
+                elif action == "check":
+                    self.offer_update(result)
+                elif action == "download":
+                    self.run_installer(result)
+        except queue.Empty:
+            pass
         self.root.after(150, self.poll_results)
+
+    def check_for_update(self) -> None:
+        self.say("Acceso Fácil", "Buscando una actualización...")
+
+        def worker() -> None:
+            try:
+                self.update_results.put(("check", latest_release()))
+            except Exception as error:
+                self.update_results.put(("check", error))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def offer_update(self, release: Release) -> None:
+        if version_tuple(release.version) <= version_tuple(APP_VERSION):
+            self.say("Acceso Fácil", "Ya tenés la versión más reciente.")
+            return
+        if not messagebox.askyesno("Nueva versión", f"Hay una nueva versión ({release.version}). ¿Querés descargarla e instalarla?", parent=self.root):
+            return
+        self.say("Acceso Fácil", f"Descargando la versión {release.version}...")
+
+        def worker() -> None:
+            try:
+                path = download_installer(release, Path.home() / "Downloads")
+                self.update_results.put(("download", path))
+            except Exception as error:
+                self.update_results.put(("download", error))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def run_installer(self, path: Path) -> None:
+        self.say("Acceso Fácil", "Descarga verificada. Abriendo el instalador...")
+        try:
+            os.startfile(path)
+        except OSError:
+            self.say("Acceso Fácil", f"No pude abrir el instalador. Está en Descargas: {path.name}")
+            return
+        self.root.destroy()
 
     def open_service(self, service: Service) -> None:
         try:
