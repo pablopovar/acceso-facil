@@ -54,31 +54,61 @@ class AccessApp:
         self.transcript = ScrolledText(content, font=("Segoe UI", 16), wrap="word",
                                        padx=16, pady=14, state="disabled", bg="white",
                                        fg="#172b4d", relief="solid", bd=1)
-        self.transcript.pack(fill=BOTH, expand=True, pady=(8, 14))
         self.say("Acceso Fácil", "Podés preguntarme algo o escribir ‘Abrime Facebook’.")
 
-        row = Frame(content, bg="#f7f8fa")
-        row.pack(fill=X)
-        self.input = Entry(row, font=("Segoe UI", 18), relief="solid", bd=1)
-        self.input.pack(side=LEFT, fill=X, expand=True, ipady=10)
-        self.input.bind("<Return>", self.submit)
-        Button(row, text="Enviar", font=("Segoe UI", 16, "bold"),
-               bg="#1268d3", fg="white", activebackground="#0d4fa3",
-               activeforeground="white", padx=18, pady=8, command=self.submit).pack(side=RIGHT, padx=(10, 0))
-
-        self.quick = Frame(content, bg="#f7f8fa")
-        self.quick.pack(fill=X, pady=(16, 0))
-        self.refresh_buttons()
         tools = Frame(content, bg="#f7f8fa")
-        tools.pack(fill=X, pady=(12, 0))
+        tools.pack(side="bottom", fill=X, pady=(12, 0))
         Button(tools, text="Configurar servicios", font=("Segoe UI", 11),
                command=self.configure_services).pack(side=LEFT, padx=(0, 8))
         Button(tools, text="Configuración", font=("Segoe UI", 11),
                command=self.configure_app).pack(side=LEFT, padx=(0, 8))
         Button(tools, text="Buscar actualización", font=("Segoe UI", 11),
                command=self.check_for_update).pack(side=LEFT)
+
+        self.quick = Frame(content, bg="#f7f8fa")
+        self.quick.pack(side="bottom", fill=X, pady=(12, 0))
+        self.refresh_buttons()
+
+        Label(content, text="Escribí un mensaje o tocá Hablar:",
+              font=("Segoe UI", 12, "bold"), fg="#334155", bg="#f7f8fa",
+              anchor="w").pack(side="bottom", fill=X, pady=(10, 4))
+        row = Frame(content, bg="#f7f8fa")
+        row.pack(side="bottom", fill=X)
+        self.input = Entry(row, font=("Segoe UI", 18), relief="solid", bd=2,
+                           bg="white", fg="#172b4d", insertbackground="#172b4d")
+        self.input.pack(side=LEFT, fill=X, expand=True, ipady=10)
+        self.input.bind("<Return>", self.submit)
+        Button(row, text="🎙 Hablar", font=("Segoe UI", 14, "bold"),
+               bg="#e8f1fc", fg="#123b6d", activebackground="#d7e8fb",
+               padx=10, pady=8, command=self.start_voice_typing).pack(side=RIGHT, padx=(8, 0))
+        Button(row, text="Enviar", font=("Segoe UI", 16, "bold"),
+               bg="#1268d3", fg="white", activebackground="#0d4fa3",
+               activeforeground="white", padx=18, pady=8, command=self.submit).pack(side=RIGHT, padx=(8, 0))
+        self.transcript.pack(fill=BOTH, expand=True, pady=(8, 14))
         self.input.focus_set()
         root.after(150, self.poll_results)
+
+    def start_voice_typing(self) -> None:
+        """Open Windows voice typing with the message field focused."""
+        self.input.focus_set()
+        if sys.platform != "win32":
+            messagebox.showinfo("Dictado por voz", "El dictado por voz está disponible en Windows.", parent=self.root)
+            return
+        try:
+            import ctypes
+
+            keybd_event = ctypes.windll.user32.keybd_event
+            keyup = 0x0002
+            keybd_event(0x5B, 0, 0, 0)  # Left Windows key down
+            keybd_event(0x48, 0, 0, 0)  # H down
+            keybd_event(0x48, 0, keyup, 0)  # H up
+            keybd_event(0x5B, 0, keyup, 0)  # Left Windows key up
+        except Exception:
+            messagebox.showinfo(
+                "Dictado por voz",
+                "No pude abrir el dictado. También podés presionar Windows + H y hablar.",
+                parent=self.root,
+            )
 
     def say(self, speaker: str, message: str) -> None:
         self.transcript.configure(state="normal")

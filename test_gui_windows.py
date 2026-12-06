@@ -41,6 +41,10 @@ class DesktopFlowTests(unittest.TestCase):
                 services_path = Path(directory) / "services.json"
                 app = AccessApp(root, [Service("Facebook", "https://www.facebook.com/", (), "facebook")], services_path)
                 app.vault = FakeVault()
+                root.update_idletasks()
+                self.assertTrue(app.input.winfo_viewable(), "The message field must remain visible")
+                self.assertGreater(app.input.winfo_height(), 20)
+                self.assertIn("🎙 Hablar", [button.cget("text") for button in children_of_type(root, Button)])
 
                 app.configure_services()
                 settings_window = next(child for child in root.winfo_children() if isinstance(child, Toplevel))
