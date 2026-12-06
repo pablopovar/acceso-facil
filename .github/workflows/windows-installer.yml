@@ -30,6 +30,9 @@ jobs:
       - name: Build app
         shell: pwsh
         run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name AccesoFacil --add-data "services.json;." --hidden-import keyring.backends.Windows app.py
+      - name: Build sign-in updater
+        shell: pwsh
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name AccesoFacilUpdater startup_update.py
       - name: Build installer
         shell: pwsh
         run: |
