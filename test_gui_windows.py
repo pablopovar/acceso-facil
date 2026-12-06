@@ -41,7 +41,7 @@ class DesktopFlowTests(unittest.TestCase):
                 services_path = Path(directory) / "services.json"
                 app = AccessApp(root, [Service("Facebook", "https://www.facebook.com/", (), "facebook")], services_path)
                 app.vault = FakeVault()
-                root.update_idletasks()
+                root.update()
                 self.assertEqual(app.input.winfo_manager(), "pack")
                 self.assertGreater(app.input.winfo_width(), 150, "The message field needs usable width")
                 self.assertGreater(app.input.winfo_height(), 20)
