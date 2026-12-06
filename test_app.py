@@ -40,6 +40,7 @@ class ServiceTests(unittest.TestCase):
 
     def test_private_requests(self):
         self.assertEqual(find_credentials_service("Mostrame la contraseña de Facebook", self.services), self.services[0])
+        self.assertEqual(find_credentials_service("Show me my Facebook password", self.services), self.services[0])
         self.assertTrue(is_secret_request("¿Cuál es mi clave?"))
 
     def test_vault_round_trip_uses_service_id(self):

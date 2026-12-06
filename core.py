@@ -74,8 +74,8 @@ def initialize_services(default_path: Path, personal_path: Path) -> list[Service
 
 
 OPEN_WORDS = {"abre", "abrir", "abrime", "abreme", "entra", "entrar", "anda", "ir", "lleva", "llevame", "visitar", "visita", "usar", "open"}
-SHOW_WORDS = {"mostra", "mostrame", "muestra", "muestrame", "dame", "ver", "mostrar", "decime", "dime", "cual", "show"}
-SECRET_WORDS = {"usuario", "contrasena", "clave", "password", "username"}
+SHOW_WORDS = {"mostra", "mostrame", "muestra", "muestrame", "dame", "ver", "mostrar", "decime", "dime", "cual", "show", "tell", "what"}
+SECRET_WORDS = {"usuario", "contrasena", "clave", "password", "username", "login", "datos"}
 
 
 def match_service(message: str, services: list[Service], action_words: set[str], require_secret: bool = False) -> Service | None:
@@ -106,4 +106,4 @@ def find_credentials_service(message: str, services: list[Service]) -> Service |
 
 def is_secret_request(message: str) -> bool:
     words = set(normalize(message).split())
-    return bool(words & SECRET_WORDS and words & (SHOW_WORDS | {"mi", "mis"}))
+    return bool(words & SECRET_WORDS and words & (SHOW_WORDS | {"mi", "mis", "my"}))

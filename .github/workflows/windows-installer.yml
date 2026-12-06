@@ -39,10 +39,23 @@ jobs:
       - name: Check silent installation
         shell: pwsh
         run: |
+          $profile = "$env:APPDATA\AccesoFacil"
+          New-Item -ItemType Directory -Force -Path $profile | Out-Null
+          Set-Content -Path "$profile\sentinel.txt" -Value 'personal data survives updates'
           $setup = Get-ChildItem installer\AccesoFacil-Setup-*.exe | Select-Object -First 1
           $process = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
           if (-not (Test-Path "$env:LOCALAPPDATA\Programs\AccesoFacil\AccesoFacil.exe")) { throw 'App was not installed' }
+          if ((Get-Content "$profile\sentinel.txt") -ne 'personal data survives updates') { throw 'Personal data changed during install' }
+      - name: Launch installed app
+        shell: pwsh
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\AccesoFacil\AccesoFacil.exe"
+          $process = Start-Process -FilePath $app -PassThru
+          Start-Sleep -Seconds 8
+          $process.Refresh()
+          if ($process.HasExited) { throw "Installed app exited unexpectedly: $($process.ExitCode)" }
+          Stop-Process -Id $process.Id -Force
       - uses: actions/upload-artifact@v4
         with:
           name: AccesoFacil-Windows-Installer
