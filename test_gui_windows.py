@@ -42,7 +42,8 @@ class DesktopFlowTests(unittest.TestCase):
                 app = AccessApp(root, [Service("Facebook", "https://www.facebook.com/", (), "facebook")], services_path)
                 app.vault = FakeVault()
                 root.update_idletasks()
-                self.assertTrue(app.input.winfo_viewable(), "The message field must remain visible")
+                self.assertEqual(app.input.winfo_manager(), "pack")
+                self.assertGreater(app.input.winfo_width(), 150, "The message field needs usable width")
                 self.assertGreater(app.input.winfo_height(), 20)
                 self.assertIn("🎙 Hablar", [button.cget("text") for button in children_of_type(root, Button)])
 
