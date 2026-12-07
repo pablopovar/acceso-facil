@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 
 from core import (Service, find_credentials_service, find_service, initialize_services,
-                  is_secret_request, load_services, make_service,
-                  save_services)
+                  is_secret_request, load_chat_settings, load_services, make_service,
+                  save_chat_settings, save_services)
 from credentials import CredentialStore
 
 
@@ -37,6 +37,12 @@ class ServiceTests(unittest.TestCase):
             added = make_service("Mi obra social", "https://example.org/login", ["obra social"])
             save_services(personal, initial + [added])
             self.assertEqual(initialize_services(default, personal)[1], added)
+
+    def test_chat_location_settings_round_trip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profile" / "settings.json"
+            save_chat_settings(path, {"location": "Córdoba, Argentina"})
+            self.assertEqual(load_chat_settings(path), {"location": "Córdoba, Argentina"})
 
     def test_private_requests(self):
         self.assertEqual(find_credentials_service("Mostrame la contraseña de Facebook", self.services), self.services[0])

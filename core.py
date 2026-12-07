@@ -66,6 +66,32 @@ def user_services_path() -> Path:
     return base / "AccesoFacil" / "services.json"
 
 
+def user_settings_path() -> Path:
+    """Personal assistant settings, stored beside the user's services."""
+    return user_services_path().with_name("settings.json")
+
+
+def load_chat_settings(path: Path) -> dict[str, str]:
+    if not path.exists():
+        return {"location": ""}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"location": ""}
+    location = data.get("location", "") if isinstance(data, dict) else ""
+    return {"location": location.strip() if isinstance(location, str) else ""}
+
+
+def save_chat_settings(path: Path, settings: dict[str, str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(
+        json.dumps({"location": settings.get("location", "").strip()}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(path)
+
+
 def initialize_services(default_path: Path, personal_path: Path) -> list[Service]:
     if not personal_path.exists():
         personal_path.parent.mkdir(parents=True, exist_ok=True)

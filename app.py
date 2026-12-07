@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import queue
+import re
 import sys
 import threading
 import webbrowser
@@ -12,14 +13,15 @@ from tkinter import BOTH, END, LEFT, RIGHT, X, Button, Entry, Frame, Label, List
 from tkinter import messagebox, simpledialog
 from tkinter.scrolledtext import ScrolledText
 
-from chat import ask_openai
+from chat import ChatRequestError, ask_openai, needs_live_search
 from core import (Service, find_credentials_service, find_service, initialize_services,
-                  is_secret_request, make_service, save_services,
-                  user_services_path)
+                  is_secret_request, load_chat_settings, make_service, save_chat_settings,
+                  save_services, user_services_path)
 from credentials import CredentialStore
 from updater import Release, download_installer, latest_release, version_tuple
 from version import APP_VERSION
 
+LINK_PATTERN = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)|(https?://[^\s<>]+)")
 
 
 def resource_path(name: str) -> Path:
@@ -33,8 +35,11 @@ class AccessApp:
         self.root = root
         self.services = services
         self.services_path = services_path
+        self.settings_path = services_path.with_name("settings.json")
+        self.chat_settings = load_chat_settings(self.settings_path)
         self.vault = CredentialStore()
         self.history: list[dict[str, str]] = []
+        self.link_index = 0
         self.results: queue.Queue[tuple[str, str, str]] = queue.Queue()
         self.update_results: queue.Queue[tuple[str, object]] = queue.Queue()
         self.busy = False
@@ -112,7 +117,23 @@ class AccessApp:
 
     def say(self, speaker: str, message: str) -> None:
         self.transcript.configure(state="normal")
-        self.transcript.insert(END, f"{speaker}: {message.strip()}\n\n")
+        self.transcript.insert(END, f"{speaker}: ")
+        position = 0
+        for match in LINK_PATTERN.finditer(message.strip()):
+            self.transcript.insert(END, message[position:match.start()])
+            label, url, raw_url = match.groups()
+            url = url or raw_url
+            display = label or url.rstrip(".,;!?")
+            url = url.rstrip(".,;!?")
+            tag = f"link-{self.link_index}"
+            self.link_index += 1
+            self.transcript.insert(END, display, (tag,))
+            self.transcript.tag_configure(tag, foreground="#0759b8", underline=True)
+            self.transcript.tag_bind(tag, "<Button-1>", lambda _event, target=url: webbrowser.open(target, new=2))
+            self.transcript.tag_bind(tag, "<Enter>", lambda _event: self.transcript.configure(cursor="hand2"))
+            self.transcript.tag_bind(tag, "<Leave>", lambda _event: self.transcript.configure(cursor=""))
+            position = match.end()
+        self.transcript.insert(END, message.strip()[position:] + "\n\n")
         self.transcript.configure(state="disabled")
         self.transcript.see(END)
 
@@ -263,18 +284,21 @@ class AccessApp:
         if not saved_key or not saved_key[1]:
             self.say("Acceso Fácil", "Para conversar, agregá una clave de OpenAI en Configuración.")
             return
-        self.start_work(message, saved_key[1])
+        self.start_work(message, saved_key[1], self.chat_settings.get("location", ""))
 
-    def start_work(self, message: str, key: str) -> None:
+    def start_work(self, message: str, key: str, location: str = "") -> None:
         self.busy = True
-        self.say("Acceso Fácil", "Un momento...")
+        self.say("Acceso Fácil", "Buscando información actual en Internet..." if needs_live_search(message)
+                 else "Un momento, estoy pensando...")
 
         def worker() -> None:
             try:
-                answer = ask_openai(key, self.history.copy(), message)
+                answer = ask_openai(key, self.history.copy(), message, location)
                 self.results.put(("chat", message, answer))
+            except ChatRequestError as error:
+                self.results.put(("chat_error", message, str(error)))
             except Exception:
-                self.results.put(("chat", message, "No pude conectarme ahora. Revisá Internet y probá de nuevo."))
+                self.results.put(("chat_error", message, "Ocurrió un problema al responder. Probá de nuevo."))
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -284,7 +308,7 @@ class AccessApp:
                 kind, message, answer = self.results.get_nowait()
                 self.busy = False
                 self.say("Acceso Fácil", answer)
-                if kind == "chat" and not answer.startswith("No pude conectarme"):
+                if kind == "chat":
                     self.history.extend([{"role": "user", "content": message},
                                          {"role": "assistant", "content": answer}])
                     self.history = self.history[-8:]
@@ -381,13 +405,46 @@ class AccessApp:
         return True
 
     def configure_app(self) -> None:
-        key = simpledialog.askstring("Clave de OpenAI", "Pegá tu clave de API de OpenAI para conversar:", show="*", parent=self.root)
-        if key:
+        window = Toplevel(self.root)
+        window.title("Configuración")
+        window.geometry("610x390")
+        window.transient(self.root)
+        window.grab_set()
+        frame = Frame(window, padx=24, pady=22)
+        frame.pack(fill=BOTH, expand=True)
+        Label(frame, text="Conversación y ubicación", font=("Segoe UI", 20, "bold")).pack(anchor="w")
+        Label(frame, text="Pegá tu clave de API de OpenAI. Dejala vacía para conservar la que ya guardaste.",
+              font=("Segoe UI", 12), wraplength=550, justify=LEFT).pack(anchor="w", pady=(12, 5))
+        key_entry = Entry(frame, font=("Segoe UI", 14), show="*", relief="solid", bd=1)
+        key_entry.pack(fill=X, ipady=7)
+        Label(frame, text="Para clima, negocios y trayectos, indicá una ciudad o zona habitual. No uses una dirección exacta.",
+              font=("Segoe UI", 12), wraplength=550, justify=LEFT).pack(anchor="w", pady=(16, 5))
+        location_entry = Entry(frame, font=("Segoe UI", 14), relief="solid", bd=1)
+        location_entry.insert(0, self.chat_settings.get("location", ""))
+        location_entry.pack(fill=X, ipady=7)
+        actions = Frame(frame)
+        actions.pack(fill=X, pady=(20, 0))
+
+        def save_settings() -> None:
+            key = key_entry.get().strip()
+            if key:
+                try:
+                    self.vault.save("openai-api", "", key)
+                except Exception:
+                    messagebox.showerror("No se pudo guardar", "Windows no pudo guardar la clave.", parent=window)
+                    return
+            updated = {"location": location_entry.get().strip()[:120]}
             try:
-                self.vault.save("openai-api", "", key.strip())
-                messagebox.showinfo("Guardada", "La clave quedó guardada en esta cuenta de Windows.", parent=self.root)
-            except Exception:
-                messagebox.showerror("No se pudo guardar", "Windows no pudo guardar la clave.", parent=self.root)
+                save_chat_settings(self.settings_path, updated)
+            except OSError:
+                messagebox.showerror("No se pudo guardar", "No pude guardar la ubicación.", parent=window)
+                return
+            self.chat_settings = updated
+            messagebox.showinfo("Guardado", "La configuración quedó guardada en esta computadora.", parent=window)
+            window.destroy()
+
+        Button(actions, text="Guardar", font=("Segoe UI", 13, "bold"), command=save_settings).pack(side=RIGHT)
+        Button(actions, text="Cancelar", font=("Segoe UI", 13), command=window.destroy).pack(side=RIGHT, padx=(0, 8))
 
 
 def main() -> None:
